@@ -1,0 +1,59 @@
+{
+  "host": "powerplayusa.net",
+  "generatedAt": "2026-11-30T00:00:00Z",
+  "convention": "view-source_https___powerplayusa.net_<path with / replaced by _>.txt",
+  "pages": {
+    "view-source_https___powerplayusa.net_chambers_1.txt": {
+      "url": "https://powerplayusa.net/chambers/1",
+      "bytes": 427846
+    },
+    "view-source_https___powerplayusa.net_chambers_2.txt": {
+      "url": "https://powerplayusa.net/chambers/2",
+      "bytes": 411518
+    },
+    "view-source_https___powerplayusa.net_corporations_234_board.txt": {
+      "url": "https://powerplayusa.net/corporations/234/board",
+      "bytes": 374821
+    },
+    "view-source_https___powerplayusa.net_corporations_234_commodities.txt": {
+      "url": "https://powerplayusa.net/corporations/234/commodities",
+      "bytes": 462158
+    },
+    "view-source_https___powerplayusa.net_corporations_234_contracts.txt": {
+      "url": "https://powerplayusa.net/corporations/234/contracts",
+      "bytes": 467062
+    },
+    "view-source_https___powerplayusa.net_corporations_234_finance.txt": {
+      "url": "https://powerplayusa.net/corporations/234/finance",
+      "bytes": 392374
+    },
+    "view-source_https___powerplayusa.net_corporations_234_overview.txt": {
+      "url": "https://powerplayusa.net/corporations/234/overview",
+      "bytes": 465114
+    },
+    "view-source_https___powerplayusa.net_corporations_234_production.txt": {
+      "url": "https://powerplayusa.net/corporations/234/production",
+      "bytes": 1867815
+    },
+    "view-source_https___powerplayusa.net_corporations_234_research.txt": {
+      "url": "https://powerplayusa.net/corporations/234/research",
+      "bytes": 444548
+    },
+    "view-source_https___powerplayusa.net_corporations_234_settings.txt": {
+      "url": "https://powerplayusa.net/corporations/234/settings",
+      "bytes": 467406
+    },
+    "view-source_https___powerplayusa.net_outreach.txt": {
+      "url": "https://powerplayusa.net/outreach",
+      "bytes": 381107
+    },
+    "view-source_https___powerplayusa.net_primaries_217.txt": {
+      "url": "https://powerplayusa.net/primaries/217",
+      "bytes": 382381
+    },
+    "view-source_https___powerplayusa.net_wiki_docs_bot-api.txt": {
+      "url": "https://powerplayusa.net/wiki/docs/bot-api",
+      "bytes": 337412
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "why": "Pages the new toolkit needs that are not in this repo yet. The toolkit's Scrape tab writes each one with the same filename convention, then adds it to sitemap.json.",
+  "campaignmaxx": [
+    "/outreach (have)",
+    "/primaries/{id} (have, 217)"
+  ],
+  "approvalmaxx": [
+    "/chambers/1/bills/{id} (BILL DETAIL - missing)",
+    "/chambers/2/bills/{id} (BILL DETAIL - missing)",
+    "any bill page showing the Yes/No vote form"
+  ],
+  "cosponsor": [
+    "a bill page with the cosponsor form (missing)"
+  ],
+  "scrape_corp": [
+    "corporations 8 subpages (have, corp 234)"
+  ],
+  "notifications": [
+    "/notifications (missing - needs a signed-in browser; Cloudflare blocks non-browser fetches)"
+  ],
+  "api": [
+    "/account (API Keys section, missing)",
+    "/national/politicians (missing)",
+    "/elections/overview (missing)",
+    "/users/{id} (missing)"
+  ]
+}
