@@ -16,7 +16,8 @@
     maxUsers: 800,
     maxCorps: 300,
     maxListPages: 40,
-    collectApi: true
+    collectApi: true,
+    apiPlayers: false
   };
   let cache = null;
   C.settings = function () {

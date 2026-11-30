@@ -67,5 +67,18 @@
   }
   async function whoami() { return request('/user'); }
 
-  window.RefsGit = { getFile, putFile, putJson, whoami };
+  /* Names of files already in a folder, so bills written by the toolkit
+     (id-slug.txt) are not duplicated by the collector (id.txt). */
+  async function listDir(path) {
+    const c = await cfg();
+    try {
+      const j = await request('/repos/' + c.repo + '/contents/' + encodeURI(path) + '?ref=' + encodeURIComponent(c.branch));
+      return Array.isArray(j) ? j.filter(x => x.type === 'file').map(x => x.name) : [];
+    } catch (e) {
+      if (/Not Found|404/.test(e.message)) return [];
+      throw e;
+    }
+  }
+
+  window.RefsGit = { getFile, putFile, putJson, whoami, listDir };
 })();

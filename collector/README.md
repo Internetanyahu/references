@@ -38,8 +38,28 @@ pagers in a hidden iframe.
 | Bills | pages chamber 1 and 2 tables via the game's own scroll buttons, collects every bill link, then fetches each bill page |
 | Corporations | paginates `/economy/corporations`, then all eight subpages of every corporation |
 | Players | paginates `/national/politicians`, then every `/users/{id}` page |
-| States + parties | paginates `/national/states` and `/national/parties`, then each state/party page |
-| Bot API snapshots | `tick`, `states`, `parties`, `elections`, `commodities`, `stocks`, `presidential` as JSON in `api/` |
+| States + parties | paginates `/national/states` and `/national/parties`, then each state and party page, and every `/states/{id}/state-parties/{partyId}` link found on the state pages |
+| Elections + primaries | paginates `/elections`, `/elections/overview` and `/primaries`, then every `/elections/{id}` and `/primaries/{id}` page |
+| Bot API snapshots | `tick`, `states`, `parties`, `elections`, `commodities`, `stocks`, `presidential` as JSON in `api/`. With the checkbox on, also `api/users/{id}.json` and `api/elections/{id}.json` for every id the page crawl found |
+
+## Coverage of the other tools
+
+| Tool | What it reads | Collector |
+| --- | --- | --- |
+| Campaignmaxx | `/outreach`, action cards, cap text, PAC block | Core pages (what you are on is always included) |
+| Race plan | `/primaries/{id}`, `/elections/{id}` and their ballot forms | Elections + primaries |
+| Approvalmaxx | every bill page in `/chambers/1` and `/chambers/2` | Bills |
+| Cosponsor | bill pages, `/users/{sponsorId}`, `/states/{id}/state-parties/{partyId}` | Bills + Players + States + parties |
+| Notifications publisher | `/notifications` | Core pages (your account's notifications) |
+| API tab | `/tick`, `/states`, `/parties`, `/elections`, `/commodities`, `/stocks`, `/presidential`, `/users/{id}` | Bot API snapshots (+ per-player checkbox) |
+| Scrape tab | its own page sets | superseded by this extension |
+
+Bill files use the toolkit's own name, `bills/chamber-<n>/<id>-<slug>.txt`. Before
+fetching, the collector lists that folder and skips any id already there, so running
+it after the toolkit does not duplicate bills.
+
+Not collected, because there is nothing to store: `/api/general/csrf` and
+`/api/campaign-actions/quote` are live endpoints, not pages.
 
 ## Pagination
 

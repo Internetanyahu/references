@@ -77,8 +77,18 @@
     ]));
     body.append(el('div', { className: 'refs-row' }, [
       btn('States + parties', run('States and parties', () => C.collect.gov()), 'alt'),
+      btn('Elections + primaries', run('Elections', () => C.collect.elections()), 'alt')
+    ]));
+    body.append(el('div', { className: 'refs-row' }, [
       btn('Bot API snapshots', run('API snapshots', () => C.collect.api()), 'alt')
     ]));
+    const chk = el('input', { type: 'checkbox' });
+    chk.checked = !!s.apiPlayers;
+    chk.addEventListener('change', () => C.save({ apiPlayers: chk.checked }));
+    const lab = el('label');
+    lab.style.cssText = 'display:flex;gap:6px;align-items:flex-start;margin:0 0 6px;color:#94a3b8';
+    lab.append(chk, document.createTextNode('API: also snapshot every player and election (/users/{id}, /elections/{id}); 3.4s each'));
+    body.append(lab);
     body.append(el('div', { className: 'refs-row' }, [
       btn('Clear resume state', () => C.collect.reset(), 'red')
     ]));
@@ -139,6 +149,7 @@
     corps: () => C.collect.corps(),
     people: () => C.collect.people(),
     gov: () => C.collect.gov(),
+    elections: () => C.collect.elections(),
     api: () => C.collect.api()
   };
 

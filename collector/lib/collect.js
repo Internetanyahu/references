@@ -105,10 +105,19 @@
       try { links = await D.chamberBills(chamber, { maxPages: 60 }); }
       catch (e) { C.log('Chamber ' + chamber + ' paging failed: ' + e.message, 'warn'); }
       links = links.slice(0, s.maxBillsPerChamber || 400);
-      C.log('Chamber ' + chamber + ': ' + links.length + ' bill links.');
-      for (const url of links) {
+      /* Reuse bill files the toolkit already wrote as <id>-<slug>.txt. */
+      const have = await G.listDir('bills/chamber-' + chamber).catch(() => []);
+      const byId = {};
+      have.forEach(name => { const m = /^(\d+)(?:-|\.txt)/.exec(name); if (m) byId[m[1]] = 'bills/chamber-' + chamber + '/' + name; });
+      Object.keys(byId).forEach(id => { const f = byId[id]; if (!st.done[f]) st.done[f] = { seededRepo: true, ts: 0 }; });
+      C.log('Chamber ' + chamber + ': ' + links.length + ' bills, ' + have.length + ' already in repo.');
+      for (const row of links) {
+        const url = typeof row === 'string' ? row : row.url;
+        if (!url) continue;
         const id = (/(\d+)\s*$/.exec(new URL(url).pathname) || [])[1] || 'unknown';
-        jobs.push({ url, file: 'bills/chamber-' + chamber + '/' + id + '.txt', kind: 'bill' });
+        if (byId[id]) continue;
+        const slug = String((row && row.title) || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+        jobs.push({ url, file: 'bills/chamber-' + chamber + '/' + id + (slug ? '-' + slug : '') + '.txt', kind: 'bill' });
       }
     }
     return jobs;
@@ -138,7 +147,7 @@
     return jobs;
   }
 
-  async function peopleJobs() {
+  async function peopleJobs(st) {
     const s = await C.settings();
     C.status('Paginating the politicians directory...');
     let links = [];
@@ -151,6 +160,8 @@
     }
     const users = Array.from(new Set(links)).slice(0, s.maxUsers || 800);
     C.log('Players found: ' + users.length);
+    st.ids = Object.assign({}, st.ids, { users: users.map(u => (/\/users\/(\d+)/.exec(u) || [])[1]).filter(Boolean) });
+    await C.setState(st);
     return users.map(u => Object.assign(job(u), { kind: 'player' }));
   }
 
@@ -170,7 +181,45 @@
       }
       C.log(list + ': ' + links.length + ' links');
       links.forEach(u => jobs.push(Object.assign(job(u), { kind })));
+      if (kind === 'state') {
+        /* /states/{id}/state-parties/{partyId} - cosponsor free mode reads your
+           party id from that link, campaignmaxx reads state + party from it. */
+        for (const stateUrl of links.slice(0, 80)) {
+          try {
+            const { doc } = await C.fetchHtml(stateUrl);
+            D.links(doc, /\/state-parties\/\d+$/).forEach(u => jobs.push(Object.assign(job(u), { kind: 'state-party' })));
+          } catch (e) { C.log('State page ' + stateUrl + ': ' + e.message, 'warn'); }
+          await C.sleep(150);
+        }
+      }
     }
+    return jobs;
+  }
+
+  /* Election and primary pages: campaignmaxx lifts its caps there, racePlan reads
+     their ballot forms, and they are where the race itself is decided. */
+  async function electionsJobs(st) {
+    const s = await C.settings();
+    const jobs = [];
+    const seen = new Set();
+    for (const start of ['/elections', '/elections/overview', '/primaries']) {
+      let links = [];
+      try { links = await D.paginate(start, { pattern: /\/elections\/\d+|\/primaries\/\d+/, maxPages: s.maxListPages }); }
+      catch (e) { C.log(start + ': ' + e.message, 'warn'); }
+      if (!links.length) {
+        try { links = await D.frameLinks(start, /\/elections\/\d+|\/primaries\/\d+/, { maxPages: s.maxListPages }); }
+        catch (e) { C.log(start + ' frame fallback: ' + e.message, 'warn'); }
+      }
+      for (const u of links) {
+        if (seen.has(u)) continue;
+        seen.add(u);
+        jobs.push(Object.assign(job(u), { kind: 'election' }));
+      }
+    }
+    const electionIds = Array.from(seen).map(u => (/\/(elections|primaries)\/(\d+)/.exec(u) || [])[2]).filter(Boolean);
+    st.ids = Object.assign({}, st.ids, { elections: electionIds });
+    await C.setState(st);
+    C.log('Elections/primaries found: ' + seen.size);
     return jobs;
   }
 
@@ -179,6 +228,20 @@
     const s = await C.settings();
     if (!s.collectApi || !s.apiKey) { C.log('API snapshots skipped (no key or disabled).'); return { pushed: 0, failed: 0 }; }
     let pushed = 0, failed = 0;
+    async function snap(path, file, label) {
+      if (st.done[file]) return;
+      try {
+        const res = await fetch(path, { credentials: 'same-origin', headers: { 'X-API-Key': s.apiKey } });
+        if (res.status === 429) { await C.sleep(6000); return; }
+        const json = await res.json();
+        await G.putJson(file, json, 'API snapshot ' + label);
+        st.done[file] = { url: path, ts: Date.now() };
+        note({ file, url: path, bytes: JSON.stringify(json).length, kind: 'api' });
+        pushed++;
+        C.status('API ' + label + ' saved.');
+      } catch (e) { failed++; C.log('API ' + label + ': ' + e.message, 'warn'); }
+      await C.sleep(Math.max(3400, s.delayMs || 0));
+    }
     for (const path of API_PATHS) {
       const file = 'api/' + path.replace(/^\//, '').replace(/[^\w-]/g, '_') + '.json';
       if (st.done[file]) continue;
@@ -193,6 +256,16 @@
         C.status('API ' + path + ' saved.');
       } catch (e) { failed++; C.log('API ' + path + ': ' + e.message, 'warn'); }
       await C.sleep(Math.max(3400, s.delayMs || 0));
+    }
+    /* Per-object API snapshots, opt-in: /users/{id} and /elections/{id} for every
+       id the page crawl found. The API allows 20/min, so 3.4s each. */
+    if (s.apiPlayers && st.ids) {
+      for (const id of (st.ids.elections || []).slice(0, 40)) {
+        await snap('/api/v1/elections/' + id, 'api/elections/' + id + '.json', 'election ' + id);
+      }
+      for (const id of (st.ids.users || []).slice(0, s.maxUsers || 800)) {
+        await snap('/api/v1/users/' + id, 'api/users/' + id + '.json', 'user ' + id);
+      }
     }
     await C.setState(st);
     return { pushed, failed };
@@ -218,16 +291,18 @@
     if (scope === 'core') add(await pushJobs(await coreJobs(), 'core', st, newTotals(20)));
     if (scope === 'bills') add(await pushJobs(await billJobs(st), 'bills', st, newTotals(800)));
     if (scope === 'corps') add(await pushJobs(await corpJobs(), 'corporations', st, newTotals(2400)));
-    if (scope === 'people') add(await pushJobs(await peopleJobs(), 'players', st, newTotals(800)));
+    if (scope === 'people') add(await pushJobs(await peopleJobs(st), 'players', st, newTotals(800)));
     if (scope === 'gov') add(await pushJobs(await govJobs(), 'states-parties', st, newTotals(400)));
+    if (scope === 'elections') add(await pushJobs(await electionsJobs(st), 'elections', st, newTotals(200)));
     if (scope === 'api') { const r = await apiSnapshots(st); totals.pushed += r.pushed; totals.failed += r.failed; }
 
     if (scope === 'all') {
       add(await pushJobs(await coreJobs(), 'core', st, newTotals(20)));
       add(await pushJobs(await billJobs(st), 'bills', st, newTotals(800)));
       add(await pushJobs(await corpJobs(), 'corporations', st, newTotals(2400)));
-      add(await pushJobs(await peopleJobs(), 'players', st, newTotals(800)));
+      add(await pushJobs(await peopleJobs(st), 'players', st, newTotals(800)));
       add(await pushJobs(await govJobs(), 'states-parties', st, newTotals(400)));
+      add(await pushJobs(await electionsJobs(st), 'elections', st, newTotals(200)));
       const r = await apiSnapshots(st);
       totals.pushed += r.pushed; totals.failed += r.failed;
     }
@@ -244,6 +319,7 @@
     corps: () => runScope('corps'),
     people: () => runScope('people'),
     gov: () => runScope('gov'),
+    elections: () => runScope('elections'),
     api: () => runScope('api'),
     reset: async () => { await C.resetState(); sitemap = null; C.status('Resume state cleared; next run re-checks every file.'); }
   };

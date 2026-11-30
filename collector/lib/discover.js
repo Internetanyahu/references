@@ -67,7 +67,7 @@
   D.chamberBills = async function (chamber, opts) {
     const o = opts || {};
     const frame = await C.frame('/chambers/' + chamber + (o.committees ? '/committees' : ''), 2000);
-    const found = new Set();
+    const found = new Map();   // url -> row title, so bill files can be id-slug.txt
     const pattern = /\/chambers\/\d+\/[a-z-]*\/?\d+|\/(bill|resolution|amendment)s?\/\d+/i;
     try {
       for (let pass = 0; pass < (o.maxPages || 60); pass++) {
@@ -75,7 +75,8 @@
         for (const a of frame.doc.querySelectorAll('a[href]')) {
           const href = a.getAttribute('href') || '';
           if (pattern.test(href) && !/create-|committees|calendar|requests|elections/i.test(href)) {
-            found.add(C.abs(href.split('#')[0]));
+            const abs = C.abs(href.split('#')[0]);
+            if (!found.has(abs)) found.set(abs, C.clean(a.textContent).slice(0, 80));
           }
         }
         const btns = ['#floorBillsScrollRightBtn', '#committeeBillsScrollRightBtn']
@@ -87,7 +88,7 @@
         if (found.size === before && pass > 2) break;
       }
     } finally { frame.destroy(); }
-    return Array.from(found);
+    return Array.from(found, ([url, title]) => ({ url, title }));
   };
 
   /* Fallback for directories that are also rendered client-side: harvest links
