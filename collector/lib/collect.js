@@ -17,6 +17,50 @@
   const CORP_SUBS = ['overview', 'settings', 'production', 'commodities', 'research', 'contracts', 'board', 'finance'];
   const API_PATHS = ['/tick', '/states', '/parties', '/elections', '/commodities', '/stocks', '/presidential'];
 
+  /* Gap-driven. A page family with one example in sitemap.json is already
+     documented: its shape is known, so a disposable run does not re-crawl it.
+     Bills and players are enumerated - the tools walk every one - so they are
+     always topped up, and the fixed core pages are cheap. */
+  const FAMILY = [
+    [/^bills\//, 'bills'],
+    [/^api\//, 'api'],
+    [/_users_\d+/, 'players'],
+    [/_corporations_\d+/, 'corporations'],
+    [/_state-parties_\d+/, 'state-parties'],
+    [/_primaries_\d+/, 'primaries'],
+    [/_elections_\d+/, 'elections'],
+    [/_states_\d+/, 'states'],
+    [/_parties_\d+/, 'parties']
+  ];
+  const TEMPLATED = ['primaries', 'elections', 'states', 'parties', 'state-parties', 'corporations'];
+
+  function familyOf(file) {
+    for (const [re, name] of FAMILY) if (re.test(file)) return name;
+    return 'core';
+  }
+  function coverage() {
+    const fam = { core: 0 };
+    Object.keys(sitemap && sitemap.pages ? sitemap.pages : {}).forEach(f => {
+      const k = familyOf(f);
+      fam[k] = (fam[k] || 0) + 1;
+    });
+    return fam;
+  }
+  function planFor(fam) {
+    const plan = [
+      { label: 'core', why: 'fixed pages, top-up (' + (fam.core || 0) + ' in repo)' },
+      { label: 'bills', why: 'enumerated, every bill needed (' + (fam.bills || 0) + ' in repo)' },
+      { label: 'players', why: 'enumerated, every player needed (' + (fam.players || 0) + ' in repo)' }
+    ];
+    for (const f of TEMPLATED) {
+      plan.push(fam[f]
+        ? { label: f, skip: true, why: 'documented by ' + fam[f] + ' example' + (fam[f] === 1 ? '' : 's') }
+        : { label: f, why: 'missing, no example in repo' });
+    }
+    plan.push({ label: 'api', why: 'snapshots always refreshed (' + (fam.api || 0) + ' stored)' });
+    return plan;
+  }
+
   let sitemap = null;
   let RUN = null;
 
@@ -42,6 +86,10 @@
     catch (e) { C.log('run-log.txt: ' + e.message, 'warn'); }
     try { await G.putJson('collector/run-log.json', RUN, 'Collector run log (json)'); }
     catch (e) { C.log('run-log.json: ' + e.message, 'warn'); }
+    try {
+      const fam = coverage();
+      await G.putJson('collector/coverage.json', { generatedAt: new Date().toISOString(), families: fam, plan: planFor(fam) }, 'Coverage: what the repo already has');
+    } catch (e) { C.log('coverage.json: ' + e.message, 'warn'); }
   }
 
   function job(url, extra) {
@@ -329,7 +377,7 @@
     if (scope === 'elections') add(await pushJobs(await electionsJobs(st), 'elections', st, newTotals(200)));
     if (scope === 'api') { const r = await apiSnapshots(st); totals.pushed += r.pushed; totals.failed += r.failed; }
 
-    if (scope === 'all') {
+    if (scope === 'all' || scope === 'plan') {
       /* One source hitting the GitHub rate limit must not cancel the rest. */
       const step = async (label, fn) => {
         try { add(await fn()); }
@@ -338,14 +386,18 @@
           if (RUN) RUN.failed.push({ file: '(source)', url: label, error: e.message });
         }
       };
-      /* Cheapest and most used first, the heavy corporation crawl last. */
-      await step('core', async () => pushJobs(await coreJobs(), 'core', st, newTotals(30)));
-      await step('elections', async () => pushJobs(await electionsJobs(st), 'elections', st, newTotals(200)));
-      await step('bills', async () => pushJobs(await billJobs(st), 'bills', st, newTotals(1200)));
-      await step('players', async () => pushJobs(await peopleJobs(st), 'players', st, newTotals(1200)));
-      await step('states-parties', async () => pushJobs(await govJobs(), 'states-parties', st, newTotals(500)));
-      await step('corporations', async () => pushJobs(await corpJobs(), 'corporations', st, newTotals(3200)));
-      await step('api', async () => { const r = await apiSnapshots(st); totals.pushed += r.pushed; totals.failed += r.failed; return r; });
+      const plan = planFor(coverage());
+      plan.forEach(p => C.log((p.skip ? 'skip    ' : 'collect ') + p.label + ' - ' + p.why));
+      const skip = f => plan.some(p => p.label === f && p.skip);
+      if (scope === 'all') {
+        await step('core', async () => pushJobs(await coreJobs(), 'core', st, newTotals(30)));
+        if (!skip('elections') || !skip('primaries')) await step('elections', async () => pushJobs(await electionsJobs(st), 'elections', st, newTotals(200)));
+        await step('bills', async () => pushJobs(await billJobs(st), 'bills', st, newTotals(1200)));
+        await step('players', async () => pushJobs(await peopleJobs(st), 'players', st, newTotals(1200)));
+        if (!skip('states') || !skip('parties') || !skip('state-parties')) await step('states-parties', async () => pushJobs(await govJobs(), 'states-parties', st, newTotals(500)));
+        if (!skip('corporations')) await step('corporations', async () => pushJobs(await corpJobs(), 'corporations', st, newTotals(3200)));
+        await step('api', async () => { const r = await apiSnapshots(st); totals.pushed += r.pushed; totals.failed += r.failed; return r; });
+      }
     }
     } finally {
       await flushSitemap();
@@ -365,6 +417,7 @@
     people: () => runScope('people'),
     gov: () => runScope('gov'),
     elections: () => runScope('elections'),
+    plan: () => runScope('plan'),
     api: () => runScope('api'),
     reset: async () => { await C.resetState(); sitemap = null; C.status('Resume state cleared; next run re-checks every file.'); }
   };

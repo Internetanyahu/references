@@ -68,6 +68,9 @@
       btn('This page', run('Collect page', () => C.collect.page()))
     ]));
     body.append(el('div', { className: 'refs-row' }, [
+      btn('What is missing? (plan)', run('Plan', () => C.collect.plan()), 'alt')
+    ]));
+    body.append(el('div', { className: 'refs-row' }, [
       btn('Core pages', run('Core pages', () => C.collect.core()), 'alt'),
       btn('Bills (both chambers)', run('Bills', () => C.collect.bills()), 'alt')
     ]));
@@ -150,6 +153,7 @@
     people: () => C.collect.people(),
     gov: () => C.collect.gov(),
     elections: () => C.collect.elections(),
+    plan: () => C.collect.plan(),
     api: () => C.collect.api()
   };
 

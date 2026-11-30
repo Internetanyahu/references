@@ -72,10 +72,25 @@ Not collected, because there is nothing to store: `/api/general/csrf` and
 ## Run once, then delete it
 
 The extension is disposable: one press of **Collect everything** is meant to be the
-whole life of it. With the Bot API checkbox on, that is core pages, both chambers and
-every bill, every corporation and its eight subpages, every player, states and their
-state-parties, parties, elections and primaries, `/notifications`, and the API
-snapshots.
+whole life of it.
+
+It is gap-driven, not exhaustive. Before fetching, it reads `sitemap.json` and counts
+what the repo already has. A page family with **one** example already documents its
+shape, so it is skipped:
+
+- `/corporations/234/*` exists → **no corporation crawl at all**. Same rule for
+  primaries, elections, states, parties and state-parties: one example and it is done.
+- **Bills and players are enumerated** — approvalmaxx walks every bill and the API tab
+  needs every player — so they are always topped up, skipping files already present.
+- Core fixed pages and API snapshots are cheap and always refreshed.
+
+Press **What is missing? (plan)** to print and commit the same plan without crawling:
+the result is `collector/coverage.json` (`families` counts plus the plan), so the next
+scraper can see exactly which families are documented and which are missing.
+
+The **Corporations** button still crawls the whole directory, for the case where you
+do want more than the one example. It is never part of the one-press run while an
+example exists.
 
 Each run also commits `collector/run-log.txt` (and the same data as
 `collector/run-log.json`) with every file written and every URL that failed, so the
