@@ -1,0 +1,50 @@
+name: Release Collector Extension
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'collector/**'
+      - '.github/workflows/collector-release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read version
+        id: v
+        run: |
+          VERSION="$(python3 -c 'import json;print(json.load(open("collector/manifest.json"))["version"])')"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=collector-v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "asset=PPUSA-Collector-v$VERSION.zip" >> "$GITHUB_OUTPUT"
+      - name: Package extension
+        env:
+          ASSET: ${{ steps.v.outputs.asset }}
+        run: |
+          cd collector
+          zip -r "../$ASSET" manifest.json background.js lib icons README.md
+          unzip -l "../$ASSET"
+          unzip -p "../$ASSET" manifest.json | python3 -c 'import json,sys;print("Packaged version:",json.load(sys.stdin)["version"])'
+      - name: Create release if missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.tag }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$GITHUB_SHA" \
+              --title "References Collector $VERSION" --generate-notes \
+              --notes "Unzip and Load unpacked in chrome://extensions. Signs in through a normal powerplayusa.net tab; Cloudflare blocks everything else."
+          fi
+      - name: Upload zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.tag }}
+          ASSET: ${{ steps.v.outputs.asset }}
+        run: gh release upload "$TAG" "$ASSET" --clobber

@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "PPUSA References Collector",
+  "version": "1.0.0",
+  "description": "Paginates Power Play USA and pushes every raw page it needs into the references repo: chambers, bills, corporations, players, states, parties, elections, notifications, plus Bot API snapshots.",
+  "permissions": ["storage", "unlimitedStorage", "scripting"],
+  "host_permissions": [
+    "*://powerplayusa.net/*",
+    "*://*.powerplayusa.net/*",
+    "https://api.github.com/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_title": "Toggle References Collector",
+    "default_icon": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://powerplayusa.net/*", "*://*.powerplayusa.net/*"],
+      "js": ["lib/core.js", "lib/github.js", "lib/discover.js", "lib/collect.js", "lib/ui.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
+}

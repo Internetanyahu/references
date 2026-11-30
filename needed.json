@@ -1,27 +1,10 @@
 {
-  "why": "Pages the new toolkit needs that are not in this repo yet. The toolkit's Scrape tab writes each one with the same filename convention, then adds it to sitemap.json.",
-  "campaignmaxx": [
-    "/outreach (have)",
-    "/primaries/{id} (have, 217)"
-  ],
-  "approvalmaxx": [
-    "/chambers/1/bills/{id} (BILL DETAIL - missing)",
-    "/chambers/2/bills/{id} (BILL DETAIL - missing)",
-    "any bill page showing the Yes/No vote form"
-  ],
-  "cosponsor": [
-    "a bill page with the cosponsor form (missing)"
-  ],
-  "scrape_corp": [
-    "corporations 8 subpages (have, corp 234)"
-  ],
-  "notifications": [
-    "/notifications (missing - needs a signed-in browser; Cloudflare blocks non-browser fetches)"
-  ],
-  "api": [
-    "/account (API Keys section, missing)",
-    "/national/politicians (missing)",
-    "/elections/overview (missing)",
-    "/users/{id} (missing)"
-  ]
+  "why": "Pages the Power Play tooling needs that are not in this repo yet. collector/ (Releases -> PPUSA-Collector) fills every one of them and rewrites sitemap.json; re-run it after game updates.",
+  "collector": "collector/README.md",
+  "campaignmaxx": ["/outreach (have)", "/primaries/{id} (collector: core + current page)"],
+  "approvalmaxx": ["every bill page in /chambers/1 and /chambers/2 (collector: Bills)"],
+  "cosponsor": ["bill pages with the cosponsor form (collector: Bills)"],
+  "corporations": ["all 8 subpages per corporation (collector: Corporations; corp 234 present)"],
+  "notifications": ["/notifications (collector: Core pages; needs the signed-in tab you run from)"],
+  "api": ["/account, /national/politicians, /elections/overview, /users/{id} (collector: Core pages, Players)"]
 }

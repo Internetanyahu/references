@@ -1,0 +1,250 @@
+/* Collection engine.
+   Builds one job list per source, pushes each page as raw HTML into the references
+   repo, and records every finished file so a re-run resumes instead of redoing it.
+   sitemap.json is the manifest of what exists. */
+(function () {
+  'use strict';
+  const C = window.RefsC;
+  const D = window.RefsD;
+  const G = window.RefsGit;
+
+  const CORE = [
+    '/', '/outreach', '/notifications', '/account',
+    '/chambers/1', '/chambers/2', '/chambers/1/committees', '/chambers/2/committees',
+    '/elections/overview', '/executive/metrics', '/conflicts', '/wiki/docs',
+    '/national/states', '/national/politicians', '/national/parties', '/economy/corporations'
+  ];
+  const CORP_SUBS = ['overview', 'settings', 'production', 'commodities', 'research', 'contracts', 'board', 'finance'];
+  const API_PATHS = ['/tick', '/states', '/parties', '/elections', '/commodities', '/stocks', '/presidential'];
+
+  let sitemap = null;
+
+  function job(url, extra) {
+    const abs = C.abs(url);
+    return Object.assign({ url: abs, file: C.fileName(abs) }, extra || {});
+  }
+
+  async function loadSitemap() {
+    if (sitemap) return sitemap;
+    try {
+      const cur = await G.getFile('sitemap.json');
+      sitemap = cur ? JSON.parse(cur.text) : { host: 'powerplayusa.net', pages: {} };
+    } catch (e) { sitemap = { host: 'powerplayusa.net', pages: {} }; }
+    sitemap.pages = sitemap.pages || {};
+    return sitemap;
+  }
+
+  function note(entry) {
+    if (!sitemap) return;
+    sitemap.pages[entry.file] = { url: entry.url, bytes: entry.bytes, kind: entry.kind || 'page', scrapedAt: new Date().toISOString() };
+  }
+
+  async function flushSitemap() {
+    if (!sitemap) return;
+    sitemap.generatedAt = new Date().toISOString();
+    sitemap.count = Object.keys(sitemap.pages).length;
+    await G.putJson('sitemap.json', sitemap, 'Update sitemap (' + sitemap.count + ' files)');
+    C.log('sitemap.json: ' + sitemap.count + ' files.');
+  }
+
+  /* ---------- engine ---------- */
+  async function pushJobs(jobs, label, st, totals) {
+    const s = await C.settings();
+    const delay = Math.max(0, s.delayMs || 400);
+    for (let i = 0; i < jobs.length; i++) {
+      const j = jobs[i];
+      if (!j.file) { totals.failed++; C.log('No filename for ' + j.url, 'warn'); continue; }
+      if (st.done[j.file]) { totals.skipped++; continue; }
+      try {
+        const { html } = await C.fetchHtml(j.url);
+        await G.putFile(j.file, html, 'Collect ' + j.url);
+        st.done[j.file] = { url: j.url, bytes: html.length, ts: Date.now() };
+        totals.pushed++;
+        note({ file: j.file, url: j.url, bytes: html.length, kind: j.kind });
+        C.status(label + ': ' + (totals.pushed + totals.skipped + totals.failed) + ' - ' + j.file, { pct: totals.total ? Math.round(100 * (totals.pushed + totals.skipped) / totals.total) : null, silent: true });
+      } catch (e) {
+        totals.failed++;
+        st.failed = st.failed || {};
+        st.failed[j.file] = { url: j.url, error: e.message, ts: Date.now() };
+        C.log(j.url + ': ' + e.message, 'warn');
+        if (/rate limit|403|401/i.test(e.message) && totals.failed > 8) throw new Error('Stopping: GitHub is refusing writes (' + e.message + ').');
+      }
+      if (i % 5 === 0) { st.counts[label] = totals; await C.setState(st); }
+      if (i % 25 === 0 && i) await flushSitemap();
+      await C.sleep(delay);
+    }
+    st.counts[label] = totals;
+    await C.setState(st);
+    C.log(label + ': pushed ' + totals.pushed + ', skipped ' + totals.skipped + ', failed ' + totals.failed + '.');
+    return totals;
+  }
+
+  function newTotals(total) { return { total, pushed: 0, skipped: 0, failed: 0 }; }
+
+  /* ---------- sources ---------- */
+  async function coreJobs() {
+    const list = CORE.slice();
+    list.push(location.pathname);       // whatever page you are on, always
+    const jobs = [];
+    const seen = new Set();
+    for (const p of list) {
+      const j = job(p);
+      if (!j.file || seen.has(j.file)) continue;
+      seen.add(j.file);
+      jobs.push(Object.assign(j, { kind: 'core' }));
+    }
+    return jobs;
+  }
+
+  async function billJobs(st) {
+    const s = await C.settings();
+    const jobs = [];
+    for (const chamber of [1, 2]) {
+      C.status('Finding bills in chamber ' + chamber + ' (paging the live table)...', { silent: false });
+      let links = [];
+      try { links = await D.chamberBills(chamber, { maxPages: 60 }); }
+      catch (e) { C.log('Chamber ' + chamber + ' paging failed: ' + e.message, 'warn'); }
+      links = links.slice(0, s.maxBillsPerChamber || 400);
+      C.log('Chamber ' + chamber + ': ' + links.length + ' bill links.');
+      for (const url of links) {
+        const id = (/(\d+)\s*$/.exec(new URL(url).pathname) || [])[1] || 'unknown';
+        jobs.push({ url, file: 'bills/chamber-' + chamber + '/' + id + '.txt', kind: 'bill' });
+      }
+    }
+    return jobs;
+  }
+
+  async function corpJobs() {
+    const s = await C.settings();
+    C.status('Paginating the corporation directory...');
+    let links = [];
+    try { links = await D.paginate('/economy/corporations', { pattern: /\/corporations\/\d+/, maxPages: s.maxListPages }); }
+    catch (e) { C.log('Corporation directory: ' + e.message, 'warn'); }
+    if (!links.length) {
+      C.log('Directory returned no links from HTML; rendering it in a frame.', 'warn');
+      try { links = await D.frameLinks('/economy/corporations', /\/corporations\/\d+/, { maxPages: s.maxListPages }); }
+      catch (e) { C.log('Corporation frame fallback: ' + e.message, 'warn'); }
+    }
+    const ids = Array.from(new Set(links.map(u => (/\/corporations\/(\d+)/.exec(u) || [])[1]).filter(Boolean)))
+      .slice(0, s.maxCorps || 300);
+    C.log('Corporations found: ' + ids.length);
+    const jobs = [];
+    for (const id of ids) {
+      for (const sub of CORP_SUBS) {
+        const j = job('/corporations/' + id + '/' + sub);
+        jobs.push(Object.assign(j, { kind: 'corporation' }));
+      }
+    }
+    return jobs;
+  }
+
+  async function peopleJobs() {
+    const s = await C.settings();
+    C.status('Paginating the politicians directory...');
+    let links = [];
+    try { links = await D.paginate('/national/politicians', { pattern: /\/users\/\d+/, maxPages: s.maxListPages }); }
+    catch (e) { C.log('Politicians directory: ' + e.message, 'warn'); }
+    if (!links.length) {
+      C.log('Directory returned no links from HTML; rendering it in a frame.', 'warn');
+      try { links = await D.frameLinks('/national/politicians', /\/users\/\d+/, { maxPages: s.maxListPages }); }
+      catch (e) { C.log('Politicians frame fallback: ' + e.message, 'warn'); }
+    }
+    const users = Array.from(new Set(links)).slice(0, s.maxUsers || 800);
+    C.log('Players found: ' + users.length);
+    return users.map(u => Object.assign(job(u), { kind: 'player' }));
+  }
+
+  async function govJobs() {
+    const s = await C.settings();
+    const jobs = [];
+    for (const [list, pattern, kind] of [
+      ['/national/states', /\/states\/\d+$/, 'state'],
+      ['/national/parties', /\/parties\/\d+$/, 'party']
+    ]) {
+      let links = [];
+      try { links = await D.paginate(list, { pattern, maxPages: s.maxListPages }); }
+      catch (e) { C.log(list + ': ' + e.message, 'warn'); }
+      if (!links.length) {
+        try { links = await D.frameLinks(list, pattern, { maxPages: s.maxListPages }); }
+        catch (e) { C.log(list + ' frame fallback: ' + e.message, 'warn'); }
+      }
+      C.log(list + ': ' + links.length + ' links');
+      links.forEach(u => jobs.push(Object.assign(job(u), { kind })));
+    }
+    return jobs;
+  }
+
+  /* API snapshots are JSON, not HTML: same repo, api/ folder. */
+  async function apiSnapshots(st) {
+    const s = await C.settings();
+    if (!s.collectApi || !s.apiKey) { C.log('API snapshots skipped (no key or disabled).'); return { pushed: 0, failed: 0 }; }
+    let pushed = 0, failed = 0;
+    for (const path of API_PATHS) {
+      const file = 'api/' + path.replace(/^\//, '').replace(/[^\w-]/g, '_') + '.json';
+      if (st.done[file]) continue;
+      try {
+        const res = await fetch('/api/v1' + path, { credentials: 'same-origin', headers: { 'X-API-Key': s.apiKey } });
+        if (res.status === 429) { await C.sleep(6000); continue; }
+        const json = await res.json();
+        await G.putJson(file, json, 'API snapshot ' + path);
+        st.done[file] = { url: '/api/v1' + path, ts: Date.now() };
+        note({ file, url: '/api/v1' + path, bytes: JSON.stringify(json).length, kind: 'api' });
+        pushed++;
+        C.status('API ' + path + ' saved.');
+      } catch (e) { failed++; C.log('API ' + path + ': ' + e.message, 'warn'); }
+      await C.sleep(Math.max(3400, s.delayMs || 0));
+    }
+    await C.setState(st);
+    return { pushed, failed };
+  }
+
+  /* ---------- entry points ---------- */
+  async function runScope(scope) {
+    const st = await C.getState();
+    await loadSitemap();
+    /* Files already in sitemap.json count as done; first run does not re-push them. */
+    for (const file of Object.keys(sitemap.pages || {})) {
+      if (!st.done[file]) st.done[file] = { url: sitemap.pages[file].url, seeded: true, ts: 0 };
+    }
+    const totals = { pushed: 0, skipped: 0, failed: 0 };
+    const add = (r) => { totals.pushed += r.pushed || 0; totals.skipped += r.skipped || 0; totals.failed += r.failed || 0; };
+
+    if (scope === 'page') {
+      const j = job(location.pathname + location.search);
+      const t = newTotals(1);
+      await pushJobs([j], 'page', st, t);
+      add(t);
+    }
+    if (scope === 'core') add(await pushJobs(await coreJobs(), 'core', st, newTotals(20)));
+    if (scope === 'bills') add(await pushJobs(await billJobs(st), 'bills', st, newTotals(800)));
+    if (scope === 'corps') add(await pushJobs(await corpJobs(), 'corporations', st, newTotals(2400)));
+    if (scope === 'people') add(await pushJobs(await peopleJobs(), 'players', st, newTotals(800)));
+    if (scope === 'gov') add(await pushJobs(await govJobs(), 'states-parties', st, newTotals(400)));
+    if (scope === 'api') { const r = await apiSnapshots(st); totals.pushed += r.pushed; totals.failed += r.failed; }
+
+    if (scope === 'all') {
+      add(await pushJobs(await coreJobs(), 'core', st, newTotals(20)));
+      add(await pushJobs(await billJobs(st), 'bills', st, newTotals(800)));
+      add(await pushJobs(await corpJobs(), 'corporations', st, newTotals(2400)));
+      add(await pushJobs(await peopleJobs(), 'players', st, newTotals(800)));
+      add(await pushJobs(await govJobs(), 'states-parties', st, newTotals(400)));
+      const r = await apiSnapshots(st);
+      totals.pushed += r.pushed; totals.failed += r.failed;
+    }
+    await flushSitemap();
+    C.status('Done: pushed ' + totals.pushed + ', already had ' + totals.skipped + ', failed ' + totals.failed + '.', { error: totals.failed > 0 });
+    return totals;
+  }
+
+  C.collect = {
+    all: () => runScope('all'),
+    page: () => runScope('page'),
+    core: () => runScope('core'),
+    bills: () => runScope('bills'),
+    corps: () => runScope('corps'),
+    people: () => runScope('people'),
+    gov: () => runScope('gov'),
+    api: () => runScope('api'),
+    reset: async () => { await C.resetState(); sitemap = null; C.status('Resume state cleared; next run re-checks every file.'); }
+  };
+})();
