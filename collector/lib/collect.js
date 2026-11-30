@@ -216,6 +216,10 @@
         jobs.push(Object.assign(job(u), { kind: 'election' }));
       }
     }
+    for (const list of ['/elections', '/primaries']) {
+      const j = job(list);
+      if (j.file && !jobs.some(x => x.file === j.file)) jobs.push(Object.assign(j, { kind: 'core' }));
+    }
     const electionIds = Array.from(seen).map(u => (/\/(elections|primaries)\/(\d+)/.exec(u) || [])[2]).filter(Boolean);
     st.ids = Object.assign({}, st.ids, { elections: electionIds });
     await C.setState(st);
