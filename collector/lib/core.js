@@ -12,10 +12,10 @@
     token: '',
     apiKey: '',
     delayMs: 400,
-    maxBillsPerChamber: 400,
-    maxUsers: 800,
-    maxCorps: 300,
-    maxListPages: 40,
+    maxBillsPerChamber: 600,
+    maxUsers: 1200,
+    maxCorps: 400,
+    maxListPages: 80,
     collectApi: true,
     apiPlayers: false
   };

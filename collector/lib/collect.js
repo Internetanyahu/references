@@ -18,6 +18,31 @@
   const API_PATHS = ['/tick', '/states', '/parties', '/elections', '/commodities', '/stocks', '/presidential'];
 
   let sitemap = null;
+  let RUN = null;
+
+  /* One run, one record. The extension is disposable; this file is not. */
+  async function writeRunLog(totals) {
+    if (!RUN) return;
+    RUN.finishedAt = new Date().toISOString();
+    RUN.totals = totals;
+    const lines = [
+      '# References collector run',
+      'scope: ' + RUN.scope,
+      'started: ' + RUN.startedAt,
+      'finished: ' + RUN.finishedAt,
+      'pushed: ' + totals.pushed + '   already present: ' + totals.skipped + '   failed: ' + totals.failed,
+      '',
+      '## pushed'
+    ];
+    RUN.pushed.forEach(p => lines.push(p.file + '  ' + p.url + '  ' + p.bytes + ' bytes'));
+    lines.push('', '## failed');
+    if (!RUN.failed.length) lines.push('(none)');
+    RUN.failed.forEach(f => lines.push((f.file || '?') + '  ' + f.url + '  ' + f.error));
+    try { await G.putFile('collector/run-log.txt', lines.join('\n') + '\n', 'Collector run log: ' + totals.pushed + ' pushed, ' + totals.failed + ' failed'); }
+    catch (e) { C.log('run-log.txt: ' + e.message, 'warn'); }
+    try { await G.putJson('collector/run-log.json', RUN, 'Collector run log (json)'); }
+    catch (e) { C.log('run-log.json: ' + e.message, 'warn'); }
+  }
 
   function job(url, extra) {
     const abs = C.abs(url);
@@ -61,9 +86,11 @@
         st.done[j.file] = { url: j.url, bytes: html.length, ts: Date.now() };
         totals.pushed++;
         note({ file: j.file, url: j.url, bytes: html.length, kind: j.kind });
+        if (RUN) RUN.pushed.push({ file: j.file, url: j.url, bytes: html.length });
         C.status(label + ': ' + (totals.pushed + totals.skipped + totals.failed) + ' - ' + j.file, { pct: totals.total ? Math.round(100 * (totals.pushed + totals.skipped) / totals.total) : null, silent: true });
       } catch (e) {
         totals.failed++;
+        if (RUN) RUN.failed.push({ file: j.file, url: j.url, error: e.message });
         st.failed = st.failed || {};
         st.failed[j.file] = { url: j.url, error: e.message, ts: Date.now() };
         C.log(j.url + ': ' + e.message, 'warn');
@@ -284,8 +311,10 @@
       if (!st.done[file]) st.done[file] = { url: sitemap.pages[file].url, seeded: true, ts: 0 };
     }
     const totals = { pushed: 0, skipped: 0, failed: 0 };
+    RUN = { scope, startedAt: new Date().toISOString(), pushed: [], failed: [] };
     const add = (r) => { totals.pushed += r.pushed || 0; totals.skipped += r.skipped || 0; totals.failed += r.failed || 0; };
 
+    try {
     if (scope === 'page') {
       const j = job(location.pathname + location.search);
       const t = newTotals(1);
@@ -301,16 +330,28 @@
     if (scope === 'api') { const r = await apiSnapshots(st); totals.pushed += r.pushed; totals.failed += r.failed; }
 
     if (scope === 'all') {
-      add(await pushJobs(await coreJobs(), 'core', st, newTotals(20)));
-      add(await pushJobs(await billJobs(st), 'bills', st, newTotals(800)));
-      add(await pushJobs(await corpJobs(), 'corporations', st, newTotals(2400)));
-      add(await pushJobs(await peopleJobs(st), 'players', st, newTotals(800)));
-      add(await pushJobs(await govJobs(), 'states-parties', st, newTotals(400)));
-      add(await pushJobs(await electionsJobs(st), 'elections', st, newTotals(200)));
-      const r = await apiSnapshots(st);
-      totals.pushed += r.pushed; totals.failed += r.failed;
+      /* One source hitting the GitHub rate limit must not cancel the rest. */
+      const step = async (label, fn) => {
+        try { add(await fn()); }
+        catch (e) {
+          C.log(label + ' stopped: ' + e.message, 'warn');
+          if (RUN) RUN.failed.push({ file: '(source)', url: label, error: e.message });
+        }
+      };
+      /* Cheapest and most used first, the heavy corporation crawl last. */
+      await step('core', async () => pushJobs(await coreJobs(), 'core', st, newTotals(30)));
+      await step('elections', async () => pushJobs(await electionsJobs(st), 'elections', st, newTotals(200)));
+      await step('bills', async () => pushJobs(await billJobs(st), 'bills', st, newTotals(1200)));
+      await step('players', async () => pushJobs(await peopleJobs(st), 'players', st, newTotals(1200)));
+      await step('states-parties', async () => pushJobs(await govJobs(), 'states-parties', st, newTotals(500)));
+      await step('corporations', async () => pushJobs(await corpJobs(), 'corporations', st, newTotals(3200)));
+      await step('api', async () => { const r = await apiSnapshots(st); totals.pushed += r.pushed; totals.failed += r.failed; return r; });
     }
-    await flushSitemap();
+    } finally {
+      await flushSitemap();
+      await writeRunLog(totals);
+      RUN = null;
+    }
     C.status('Done: pushed ' + totals.pushed + ', already had ' + totals.skipped + ', failed ' + totals.failed + '.', { error: totals.failed > 0 });
     return totals;
   }

@@ -69,6 +69,23 @@ Not collected, because there is nothing to store: `/api/general/csrf` and
   hidden same-origin iframe and clicks `#floorBillsScrollRightBtn` /
   `#committeeBillsScrollRightBtn` until they stop moving, harvesting bill links.
 
+## Run once, then delete it
+
+The extension is disposable: one press of **Collect everything** is meant to be the
+whole life of it. With the Bot API checkbox on, that is core pages, both chambers and
+every bill, every corporation and its eight subpages, every player, states and their
+state-parties, parties, elections and primaries, `/notifications`, and the API
+snapshots.
+
+Each run also commits `collector/run-log.txt` (and the same data as
+`collector/run-log.json`) with every file written and every URL that failed, so the
+result outlives the extension and the next scraper can read exactly which gaps exist.
+
+If the run is interrupted — closed tab, rate limit, GitHub down — reopen the panel and
+press the same button. Finished files are skipped, so it continues instead of
+starting over. Uninstalling the extension discards that resume state; the repo already
+has everything pushed before that point.
+
 ## Resuming and re-running
 
 Every finished file is recorded in `chrome.storage.local` (`refs_state`). A re-run

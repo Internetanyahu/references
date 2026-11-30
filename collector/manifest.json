@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PPUSA References Collector",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Paginates Power Play USA and pushes every raw page into the references repo: chambers, bills, corporations, players, states, state-parties, parties, elections, primaries, notifications, plus Bot API snapshots.",
   "permissions": ["storage", "unlimitedStorage", "scripting"],
   "host_permissions": [
