@@ -1,0 +1,34 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body{width:290px;margin:0;padding:10px;background:#0f172a;color:#e2e8f0;
+    font:12px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+  h1{margin:0 0 2px;font-size:13px;color:#7dd3fc}
+  p{margin:0 0 9px;color:#94a3b8}
+  button{display:block;width:100%;margin:0 0 6px;padding:8px;border:0;border-radius:5px;
+    background:#1d4ed8;color:#fff;font:600 12px inherit;cursor:pointer;text-align:left}
+  button.alt{background:#334155}
+  button.go{background:#047857}
+  button:hover{filter:brightness(1.12)}
+  #note{margin-top:8px;padding:7px;border-radius:5px;background:#1e293b;color:#fca5a5;display:none}
+  #note.ok{display:block;color:#86efac}
+</style>
+</head>
+<body>
+<h1>References Collector</h1>
+<p id="sub">Open a powerplayusa.net tab while signed in.</p>
+<button id="open" class="go">Open collector panel</button>
+<button data-scope="all">Collect everything</button>
+<button data-scope="page" class="alt">This page</button>
+<button data-scope="bills" class="alt">Bills (both chambers)</button>
+<button data-scope="corps" class="alt">Corporations</button>
+<button data-scope="people" class="alt">Players</button>
+<button data-scope="gov" class="alt">States + parties</button>
+<button data-scope="core" class="alt">Core pages</button>
+<button data-scope="api" class="alt">Bot API snapshots</button>
+<div id="note"></div>
+<script src="popup.js"></script>
+</body>
+</html>

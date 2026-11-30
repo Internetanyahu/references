@@ -28,7 +28,7 @@ jobs:
           ASSET: ${{ steps.v.outputs.asset }}
         run: |
           cd collector
-          zip -r "../$ASSET" manifest.json background.js lib icons README.md
+          zip -r "../$ASSET" manifest.json background.js popup.html popup.js lib icons README.md
           unzip -l "../$ASSET"
           unzip -p "../$ASSET" manifest.json | python3 -c 'import json,sys;print("Packaged version:",json.load(sys.stdin)["version"])'
       - name: Create release if missing

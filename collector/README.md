@@ -21,7 +21,10 @@ pagers in a hidden iframe.
    repo and use the `collector/` folder.
 2. `chrome://extensions` → Developer mode → **Load unpacked** → pick the folder with
    `collector/manifest.json`.
-3. Open any `powerplayusa.net` page while signed in, click the toolbar icon.
+3. Open any `powerplayusa.net` page while signed in. There are two ways to start:
+   - click the **REFS** button in the bottom-right corner of the page, or
+   - click the extension icon in the toolbar (pin it from the puzzle-piece menu if
+     it is hidden) and press **Open collector panel** or a run button there.
 4. Fill in **repo** (`Internetanyahu/references`), a fine-grained token with
    **Contents: read/write** on it, and optionally a Bot API key for `api/`.
 

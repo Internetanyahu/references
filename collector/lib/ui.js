@@ -118,11 +118,54 @@
     render();
   }
 
+  function open() {
+    if (!host) panel();
+    visible = true;
+    host.style.display = '';
+    render();
+  }
   function toggle() {
     if (!host) panel();
     visible = !visible;
     host.style.display = visible ? '' : 'none';
     if (visible) render();
   }
-  chrome.runtime.onMessage.addListener(msg => { if (msg && msg.refs === 'toggle') toggle(); });
+
+  const SCOPES = {
+    all: () => C.collect.all(),
+    page: () => C.collect.page(),
+    core: () => C.collect.core(),
+    bills: () => C.collect.bills(),
+    corps: () => C.collect.corps(),
+    people: () => C.collect.people(),
+    gov: () => C.collect.gov(),
+    api: () => C.collect.api()
+  };
+
+  chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+    if (!msg || !msg.refs) return;
+    if (msg.refs === 'ping') { reply({ ok: true }); return; }
+    if (msg.refs === 'toggle') toggle();
+    if (msg.refs === 'open') open();
+    if (msg.refs === 'run') {
+      open();
+      const fn = SCOPES[msg.scope];
+      if (fn) C.run(msg.scope, fn);
+      else C.status('Unknown scope: ' + msg.scope, { error: true });
+    }
+  });
+
+  /* Always-visible launcher, so the panel is never reachable only via the icon. */
+  function pill() {
+    const b = document.createElement('button');
+    b.id = 'refs-pill';
+    b.textContent = 'REFS';
+    b.title = 'References Collector - click to open';
+    b.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:2147483000;padding:7px 10px;border:0;' +
+      'border-radius:16px;background:#1d4ed8;color:#fff;font:700 11px -apple-system,Segoe UI,sans-serif;' +
+      'letter-spacing:.5px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)';
+    b.addEventListener('click', () => (visible ? toggle() : open()));
+    document.documentElement.appendChild(b);
+  }
+  if (document.body) pill(); else window.addEventListener('DOMContentLoaded', pill);
 })();
